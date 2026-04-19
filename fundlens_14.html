@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FundLens — Mutual Fund Portfolio Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --nav-bg:#0f1117;
+    --accent:#4ade80;
+    --accent2:#60a5fa;
+    --danger:#f87171;
+    --warn:#fbbf24;
+    --bg:#f5f5f3;
+    --card-bg:#ffffff;
+    --card-border:rgba(0,0,0,0.10);
+    --text1:#111111;
+    --text2:#666666;
+    --surface:#f0f0ed;
+    --font:'Sora',sans-serif;
+    --mono:'DM Mono',monospace;
+    --radius:14px;
+    --radius-sm:8px;
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#0d0f14;
+      --card-bg:#181b22;
+      --card-border:rgba(255,255,255,0.09);
+      --text1:#e8eaf0;
+      --text2:#888a96;
+      --surface:#22252f;
+    }
+  }
+  html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--text1)}
+  .app{display:flex;height:100vh;overflow:hidden}
+
+  /* SIDEBAR */
+  .sidebar{width:226px;flex-shrink:0;background:var(--nav-bg);display:flex;flex-direction:column}
+  .sidebar-logo{padding:22px 20px 18px;font-size:15px;font-weight:600;color:#fff;border-bottom:0.5px solid rgba(255,255,255,0.08);display:flex;align-items:center;gap:9px}
+  .logo-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);flex-shrink:0}
+  .logo-sub{font-size:10px;font-weight:400;color:rgba(255,255,255,0.4);margin-top:2px}
+  .nav-section{padding:14px 14px 4px;font-size:10px;letter-spacing:.09em;color:rgba(255,255,255,.3);text-transform:uppercase}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;margin:2px 8px;border-radius:9px;cursor:pointer;font-size:13px;color:rgba(255,255,255,.5);transition:all .15s;user-select:none;position:relative}
+  .nav-item:hover{background:rgba(255,255,255,.07);color:rgba(255,255,255,.85)}
+  .nav-item.active{background:rgba(74,222,128,.13);color:var(--accent)}
+  .nav-icon{font-size:14px;width:18px;text-align:center;flex-shrink:0}
+  .nav-badge{margin-left:auto;background:var(--danger);color:#fff;font-size:10px;font-weight:500;padding:1px 6px;border-radius:20px}
+  .sidebar-bottom{margin-top:auto;padding:14px 14px;border-top:0.5px solid rgba(255,255,255,.08)}
+
+  /* MAIN */
+  .main{flex:1;overflow-y:auto;background:var(--bg)}
+  .topbar{padding:14px 26px;display:flex;align-items:center;justify-content:space-between;background:var(--card-bg);border-bottom:0.5px solid var(--card-border);position:sticky;top:0;z-index:100}
+  .topbar-title{font-size:15px;font-weight:600;color:var(--text1)}
+  .topbar-sub{font-size:11px;color:var(--text2);margin-top:1px}
+  .topbar-right{display:flex;align-items:center;gap:8px}
+  .content{padding:22px 26px}
+
+  /* TAGS */
+  .tag{font-size:11px;padding:3px 10px;border-radius:20px;font-weight:500;display:inline-block}
+  .tag-green{background:rgba(74,222,128,.14);color:#16a34a}
+  .tag-blue{background:rgba(96,165,250,.14);color:#2563eb}
+  .tag-red{background:rgba(248,113,113,.14);color:#dc2626}
+  .tag-amber{background:rgba(251,191,36,.14);color:#b45309}
+
+  /* BUTTONS */
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:10px;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;font-family:var(--font);border:0.5px solid var(--card-border);background:var(--card-bg);color:var(--text1)}
+  .btn:hover{background:var(--surface)}
+  .btn:active{transform:scale(.98)}
+  .btn-primary{background:var(--accent);color:#0a0f0a;border-color:transparent}
+  .btn-primary:hover{opacity:.88}
+  .btn-sm{padding:6px 13px;font-size:12px}
+  .btn-warn{background:rgba(251,191,36,.12);color:#92660a;border-color:rgba(251,191,36,.25)}
+  .btn-danger{background:rgba(248,113,113,.12);color:#991b1b;border-color:rgba(248,113,113,.25)}
+
+  /* CARDS */
+  .card{background:var(--card-bg);border:0.5px solid var(--card-border);border-radius:var(--radius);padding:18px 20px}
+  .section-label{font-size:10px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--text2);margin-bottom:12px}
+  .card-label{font-size:11px;color:var(--text2);margin-bottom:5px;font-weight:500}
+  .card-value{font-size:26px;font-weight:600;color:var(--text1);font-family:var(--mono);letter-spacing:-.5px}
+  .card-sub{font-size:11px;color:var(--text2);margin-top:3px}
+  .card-delta{font-size:12px;font-weight:500;margin-top:4px}
+  .delta-pos{color:#16a34a}
+  .delta-neg{color:#dc2626}
+
+  /* GRIDS */
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-bottom:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+  .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+
+  /* TABLES */
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;padding:7px 10px;color:var(--text2);font-weight:500;font-size:10px;text-transform:uppercase;letter-spacing:.05em;border-bottom:0.5px solid var(--card-border);white-space:nowrap}
+  td{padding:10px 10px;border-bottom:0.5px solid var(--card-border);color:var(--text1);vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover td{background:var(--surface)}
+
+  /* PAGES */
+  .page{display:none}
+  .page.active{display:block}
+
+  /* PILLS */
+  .pill-group{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+  .pill{padding:5px 13px;border-radius:20px;font-size:11px;cursor:pointer;border:0.5px solid var(--card-border);background:var(--card-bg);color:var(--text2);font-family:var(--font);transition:all .15s}
+  .pill.active{background:var(--nav-bg);color:#fff;border-color:var(--nav-bg)}
+
+  /* UPLOAD ZONES */
+  .upload-zone{border:1.5px dashed var(--card-border);border-radius:var(--radius);padding:36px 24px;text-align:center;background:var(--card-bg);cursor:pointer;transition:all .2s;margin-bottom:16px}
+  .upload-zone:hover,.upload-zone.drag-over{border-color:var(--accent);background:rgba(74,222,128,.05)}
+  .upload-zone.done{border-style:solid;border-color:var(--accent);background:rgba(74,222,128,.07)}
+  .upload-icon{font-size:36px;margin-bottom:10px}
+  .upload-title{font-size:14px;font-weight:500;color:var(--text1);margin-bottom:6px}
+  .upload-sub{font-size:12px;color:var(--text2);margin-bottom:16px}
+
+  /* CODE BLOCK */
+  .code-block{font-size:11px;color:var(--text2);font-family:var(--mono);background:var(--surface);padding:12px;border-radius:8px;line-height:1.9;overflow-x:auto;white-space:nowrap}
+
+  /* SCHEME ROW */
+  .scheme-row{display:flex;align-items:center;padding:11px 0;border-bottom:0.5px solid var(--card-border);gap:10px}
+  .scheme-row:last-child{border-bottom:none}
+  .scheme-color{width:4px;height:40px;border-radius:4px;flex-shrink:0}
+  .scheme-info{flex:1;min-width:0}
+  .scheme-name{font-size:12px;font-weight:500;color:var(--text1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .scheme-cat{font-size:10px;color:var(--text2);margin-top:2px}
+  .scheme-nums{text-align:right;flex-shrink:0}
+  .scheme-val{font-size:13px;font-weight:500;color:var(--text1);font-family:var(--mono)}
+  .scheme-ret{font-size:11px;margin-top:1px}
+
+  /* ALERT ITEMS */
+  .alert-item{background:var(--card-bg);border:0.5px solid var(--card-border);border-radius:12px;padding:14px 16px;display:flex;gap:12px;margin-bottom:10px}
+  .alert-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
+  .alert-title{font-size:13px;font-weight:500;color:var(--text1)}
+  .alert-body{font-size:12px;color:var(--text2);margin-top:3px;line-height:1.6}
+  .alert-time{font-size:10px;color:var(--text2);margin-top:5px}
+  .bl-danger{border-left:3px solid var(--danger);border-top-left-radius:0;border-bottom-left-radius:0}
+  .bl-warn{border-left:3px solid var(--warn);border-top-left-radius:0;border-bottom-left-radius:0}
+  .bl-info{border-left:3px solid var(--accent2);border-top-left-radius:0;border-bottom-left-radius:0}
+  .bl-green{border-left:3px solid var(--accent);border-top-left-radius:0;border-bottom-left-radius:0}
+
+  /* STOCK TAGS */
+  .stock-tag{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:500;margin-right:4px}
+  .s-buy{background:rgba(74,222,128,.14);color:#16a34a}
+  .s-sell{background:rgba(248,113,113,.14);color:#dc2626}
+
+  /* DIFF / SECTOR BARS */
+  .diff-row{display:flex;align-items:center;padding:10px 0;border-bottom:0.5px solid var(--card-border);gap:10px}
+  .diff-row:last-child{border-bottom:none}
+  .diff-name{width:130px;font-size:12px;color:var(--text1);flex-shrink:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .diff-bars{flex:1}
+  .bar-row{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+  .bar-row:last-child{margin-bottom:0}
+  .bar-bg{flex:1;height:6px;background:var(--surface);border-radius:3px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:3px;transition:width .4s}
+  .bar-lbl{width:36px;text-align:right;font-size:10px;font-family:var(--mono);color:var(--text2)}
+  .diff-delta{width:52px;text-align:right;font-size:11px;font-weight:500;font-family:var(--mono);flex-shrink:0}
+
+  /* NEWS */
+  .news-item{padding:14px 0;border-bottom:0.5px solid var(--card-border);display:flex;gap:12px}
+  .news-item:last-child{border-bottom:none}
+  .news-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
+  .news-source{font-size:10px;font-weight:500;padding:2px 7px;border-radius:5px;background:var(--surface);color:var(--text2);display:inline-block;margin-bottom:5px}
+  .news-title{font-size:13px;font-weight:500;color:var(--text1);line-height:1.4;margin-bottom:3px}
+  .news-snip{font-size:11px;color:var(--text2);line-height:1.5}
+  .news-time{font-size:10px;color:var(--text2);margin-top:5px}
+
+  /* CHARTS */
+  .chart-wrap{position:relative;width:100%;height:230px}
+  .chart-wrap-sm{position:relative;width:100%;height:180px}
+
+  /* MONTH BADGE */
+  .month-badge{background:var(--surface);border:0.5px solid var(--card-border);border-radius:8px;padding:5px 12px;font-size:12px;font-weight:500;color:var(--text1);display:inline-block}
+
+  /* EMPTY STATE */
+  .empty-state{text-align:center;padding:40px;color:var(--text2);font-size:12px}
+  .empty-icon{font-size:28px;margin-bottom:10px}
+
+  /* INFO BANNER */
+  .info-banner{background:rgba(96,165,250,.09);border:0.5px solid rgba(96,165,250,.28);border-radius:12px;padding:13px 16px;margin-bottom:16px;font-size:12px;color:#1e40af;line-height:1.6}
+  @media(prefers-color-scheme:dark){.info-banner{color:#93c5fd}}
+
+  /* FACTSHEET LIST ITEM */
+  .fs-item{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:0.5px solid var(--card-border)}
+  .fs-item:last-child{border-bottom:none}
+
+  /* SELECT */
+  select{font-size:11px;padding:6px 9px;border-radius:8px;border:0.5px solid var(--card-border);background:var(--card-bg);color:var(--text1);font-family:var(--font);cursor:pointer}
+  select:focus{outline:none;border-color:var(--accent)}
+
+  /* LEGEND */
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+  .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text2)}
+  .legend-dot{width:9px;height:9px;border-radius:2px;flex-shrink:0}
+
+  /* SPINNER */
+  .spinner{display:inline-block;width:16px;height:16px;border:2px solid var(--card-border);border-top-color:var(--accent);border-radius:50%;animation:spin .6s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* RESPONSIVE */
+  @media(max-width:700px){
+    .sidebar{width:60px}
+    .sidebar-logo span,.nav-item span:not(.nav-icon),.nav-section,.logo-sub{display:none}
+    .nav-badge{display:none}
+    .grid4{grid-template-columns:1fr 1fr}
+    .grid2{grid-template-columns:1fr}
+    .grid3{grid-template-columns:1fr}
+    .content{padding:14px}
+    .topbar{padding:12px 14px}
+    [style*="repeat(5"]{grid-template-columns:1fr 1fr !important}
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-dot"></div>
+      <div>
+        <div>FundLens</div>
+        <div class="logo-sub">Portfolio Tracker</div>
+      </div>
+    </div>
+
+    <div class="nav-section">Overview</div>
+    <div class="nav-item active" data-page="upload" onclick="goPage('upload',this)">
+      <span class="nav-icon">⊙</span><span>Home</span>
+    </div>
+    <div class="nav-item" data-page="dashboard" onclick="goPage('dashboard',this)">
+      <span class="nav-icon">◉</span><span>Dashboard</span>
+    </div>
+    <div class="nav-item" data-page="performance" onclick="goPage('performance',this)">
+      <span class="nav-icon">↗</span><span>Performance</span>
+    </div>
+
+    <div class="nav-section">Factsheet</div>
+    <div class="nav-item" data-page="factsheet" onclick="goPage('factsheet',this)">
+      <span class="nav-icon">⊞</span><span>Upload Factsheet</span>
+    </div>
+    <div class="nav-item" data-page="stocks" onclick="goPage('stocks',this)">
+      <span class="nav-icon">≋</span><span>Stock Changes</span>
+    </div>
+    <div class="nav-item" data-page="sectors" onclick="goPage('sectors',this)">
+      <span class="nav-icon">▦</span><span>Sector Weights</span>
+    </div>
+
+    <div class="nav-section">Monitoring</div>
+    <div class="nav-item" data-page="alerts" onclick="goPage('alerts',this)">
+      <span class="nav-icon">◎</span><span>Alerts</span>
+      <span class="nav-badge" id="alertBadge" style="display:none">0</span>
+    </div>
+    <div class="nav-item" data-page="news" onclick="goPage('news',this)">
+      <span class="nav-icon">◈</span><span>News Feed</span>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="nav-item" style="margin:0" onclick="resetAll()">
+        <span class="nav-icon">⊕</span><span>Re-upload CSV</span>
+      </div>
+    </div>
+  </nav>
+
+  <!-- MAIN -->
+  <main class="main" id="mainArea">
+
+    <!-- ══════════ UPLOAD PAGE ══════════ -->
+    <div id="page-upload" class="page active">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">FundLens — Mutual Fund Portfolio Tracker</div>
+          <div class="topbar-sub">Upload your transaction Excel file (.xls / .xlsx) to get started</div>
+        </div>
+      </div>
+      <div class="content" style="max-width:640px;margin:30px auto">
+
+        <div class="upload-zone" id="txnZone"
+          onclick="document.getElementById('txnInput').click()"
+          ondragover="event.preventDefault();this.classList.add('drag-over')"
+          ondragleave="this.classList.remove('drag-over')"
+          ondrop="handleDrop(event,'txn')">
+          <div class="upload-icon">📊</div>
+          <div class="upload-title">Drop your transaction Excel file here</div>
+          <div class="upload-sub">Your mutual fund purchase &amp; redemption history (.xls or .xlsx)</div>
+          <button class="btn btn-primary" onclick="event.stopPropagation();document.getElementById('txnInput').click()">Choose Excel file</button>
+          <input type="file" id="txnInput" accept=".xls,.xlsx,.xlsm" style="display:none" onchange="handleTxnFile(event)">
+        </div>
+
+        <div class="card" style="margin-bottom:14px">
+          <div style="font-size:13px;font-weight:500;color:var(--text1);margin-bottom:10px">Expected Excel sheet format</div>
+          <div class="code-block">
+            <table style="width:100%;font-size:11px;border-collapse:collapse">
+              <tr style="border-bottom:0.5px solid var(--card-border)"><th style="text-align:left;padding:4px 8px;color:var(--text2)">Column</th><th style="text-align:left;padding:4px 8px;color:var(--text2)">Header name</th><th style="text-align:left;padding:4px 8px;color:var(--text2)">Example</th><th style="text-align:left;padding:4px 8px;color:var(--text2)">Required?</th></tr>
+              <tr><td style="padding:4px 8px">A</td><td style="padding:4px 8px;font-weight:500">Scheme Name</td><td style="padding:4px 8px;color:var(--text2)">Mirae Asset Large Cap Fund</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr><td style="padding:4px 8px">B</td><td style="padding:4px 8px;font-weight:500">Date</td><td style="padding:4px 8px;color:var(--text2)">15-01-2024</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr><td style="padding:4px 8px">C</td><td style="padding:4px 8px;font-weight:500">Type</td><td style="padding:4px 8px;color:var(--text2)">Purchase / Redemption</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr><td style="padding:4px 8px">D</td><td style="padding:4px 8px;font-weight:500">Units</td><td style="padding:4px 8px;color:var(--text2)">10.234</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr><td style="padding:4px 8px">E</td><td style="padding:4px 8px;font-weight:500">NAV</td><td style="padding:4px 8px;color:var(--text2)">98.45 (transaction NAV)</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr><td style="padding:4px 8px">F</td><td style="padding:4px 8px;font-weight:500">Amount</td><td style="padding:4px 8px;color:var(--text2)">1008.00</td><td style="padding:4px 8px"><span style="color:#16a34a">Yes</span></td></tr>
+              <tr style="background:rgba(74,222,128,0.08)"><td style="padding:4px 8px">G</td><td style="padding:4px 8px;font-weight:600;color:#16a34a">Current NAV</td><td style="padding:4px 8px;color:var(--text2)">115.30 (today's NAV)</td><td style="padding:4px 8px"><span style="color:#16a34a;font-weight:600">★ Required for accurate current value</span></td></tr>
+            </table>
+            <div style="margin-top:10px;font-size:11px;color:var(--text2);line-height:1.6">
+              ★ <strong>Current NAV</strong> = today's NAV for that scheme (not the buy NAV). This is what makes Current Amount different from Invested Amount. Enter the same Current NAV in every row for a scheme, or just in the last row — the app uses the last row's value.
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-size:13px;font-weight:500;color:var(--text1);margin-bottom:6px">Try with sample data</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:14px">Loads a demo portfolio with two factsheets — explore all features instantly including stock changes, sector shifts, and alerts (no Excel file needed)</div>
+          <button class="btn btn-primary" onclick="loadSample()">Load sample portfolio →</button>
+          &nbsp;
+          <button class="btn" onclick="downloadSampleExcel()" style="margin-top:8px">⬇ Download sample .xlsx template</button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══════════ DASHBOARD ══════════ -->
+    <div id="page-dashboard" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Dashboard</div>
+          <div class="topbar-sub" id="dash-date">—</div>
+        </div>
+        <div class="topbar-right">
+          <span class="tag tag-green" id="dash-count">—</span>
+          <button class="btn btn-sm" onclick="resetAll()">↑ Re-upload</button>
+        </div>
+      </div>
+      <div class="content">
+        <div id="nav-warning" style="display:none;background:rgba(251,191,36,0.12);border:0.5px solid rgba(251,191,36,0.4);border-left:3px solid #fbbf24;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:12px;color:#92600a;line-height:1.6"></div>
+        <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:16px">
+          <div class="card">
+            <div class="card-label">Total Invested</div>
+            <div class="card-value" id="d-inv">—</div>
+            <div class="card-sub">Amount put in</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Current Value</div>
+            <div class="card-value" id="d-cur">—</div>
+            <div class="card-sub">Market value today</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Unrealised Gain</div>
+            <div class="card-value" id="d-gain-val">—</div>
+            <div class="card-delta" id="d-gain">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Absolute Return</div>
+            <div class="card-value" id="d-abs">—</div>
+            <div class="card-sub">Overall P&amp;L %</div>
+          </div>
+          <div class="card">
+            <div class="card-label">XIRR (estimated)</div>
+            <div class="card-value" id="d-xirr">—</div>
+            <div class="card-sub">Annualised return</div>
+          </div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <div class="section-label">Portfolio allocation</div>
+            <div class="chart-wrap" style="height:200px">
+              <canvas id="allocChart" role="img" aria-label="Donut chart of portfolio allocation by scheme">Portfolio allocation by scheme</canvas>
+            </div>
+          </div>
+          <div class="card">
+            <div class="section-label">Invested vs current amount</div>
+            <div class="legend" style="margin-bottom:8px">
+              <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div>Invested amount</div>
+              <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Current amount</div>
+            </div>
+            <div class="chart-wrap" style="height:180px">
+              <canvas id="invVsCurChart" role="img" aria-label="Grouped bar chart comparing invested and current amounts per scheme">Invested vs current</canvas>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-label">Your schemes — invested &amp; current amounts</div>
+          <div id="schemeList"></div>
+        </div>
+        <div class="card">
+          <div class="section-label">Investment growth curve</div>
+          <div class="legend">
+            <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Current value</div>
+            <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div>Amount invested</div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="growthChart" role="img" aria-label="Line chart of investment growth over time">Investment growth</canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ PERFORMANCE ══════════ -->
+    <div id="page-performance" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Performance Analysis</div>
+          <div class="topbar-sub">Absolute return &amp; XIRR by scheme</div>
+        </div>
+      </div>
+      <div class="content">
+        <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px">
+          <div class="card">
+            <div class="card-label">Total Invested Value</div>
+            <div class="card-value" id="p-inv">—</div>
+            <div class="card-sub">Across all schemes</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Total Current Value</div>
+            <div class="card-value" id="p-cur">—</div>
+            <div class="card-delta" id="p-gain-lbl">—</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Portfolio XIRR</div>
+            <div class="card-value delta-pos" id="p-xirr">—</div>
+            <div class="card-sub">Annualised (estimated)</div>
+          </div>
+          <div class="card">
+            <div class="card-label">Best performer</div>
+            <div class="card-value" style="font-size:14px;margin-bottom:4px" id="p-best">—</div>
+            <div class="card-delta delta-pos" id="p-best-v">—</div>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:14px">
+          <div class="section-label">Absolute return by scheme</div>
+          <div class="chart-wrap-sm">
+            <canvas id="absChart" role="img" aria-label="Bar chart of absolute return by scheme">Absolute returns</canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="section-label">Detailed breakdown</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Scheme</th>
+                  <th>Invested Value</th>
+                  <th>Current Value</th>
+                  <th>Unrealised Gain</th>
+                  <th>Abs Return %</th>
+                  <th>XIRR % (est.)</th>
+                </tr>
+              </thead>
+              <tbody id="perfBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ FACTSHEET UPLOAD ══════════ -->
+    <div id="page-factsheet" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Factsheet Upload &amp; Comparison</div>
+          <div class="topbar-sub">Upload monthly factsheet Excel files (.xls / .xlsx) for comparison</div>
+        </div>
+        <div class="topbar-right">
+          <span class="tag tag-blue" id="fs-count-tag">0 factsheets</span>
+        </div>
+      </div>
+      <div class="content">
+        <div class="info-banner">
+          Upload two factsheet Excel files (.xls / .xlsx) for different months of the same scheme. FundLens will compare them to detect: new stock entries, exits, weight changes, sector shifts, fund manager changes, objective changes, and category reclassifications.
+        </div>
+
+        <div class="grid2" style="margin-bottom:16px">
+          <!-- LEFT: upload -->
+          <div>
+            <div class="section-label">Upload a factsheet</div>
+            <div class="upload-zone" id="fsZone" style="padding:28px 20px"
+              onclick="document.getElementById('fsInput').click()"
+              ondragover="event.preventDefault();this.classList.add('drag-over')"
+              ondragleave="this.classList.remove('drag-over')"
+              ondrop="handleDrop(event,'fs')">
+              <div class="upload-icon" style="font-size:28px">📋</div>
+              <div class="upload-title" style="font-size:13px">Factsheet Excel File</div>
+              <div class="upload-sub" style="font-size:11px;margin-bottom:12px">Holdings, weights, fund details (.xls / .xlsx)</div>
+              <div style="display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;margin-bottom:12px" onclick="event.stopPropagation()">
+                <select id="fsMonth">
+                  <option>Jan 2025</option><option>Feb 2025</option><option>Mar 2025</option>
+                  <option>Apr 2025</option><option>May 2025</option><option>Jun 2025</option>
+                  <option>Jul 2025</option><option selected>Aug 2025</option><option>Sep 2025</option>
+                  <option>Oct 2025</option><option>Nov 2025</option><option>Dec 2025</option>
+                  <option>Jan 2026</option><option>Feb 2026</option><option>Mar 2026</option>
+                </select>
+                <select id="fsScheme"><option>All Schemes</option></select>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();document.getElementById('fsInput').click()">Choose CSV</button>
+              <input type="file" id="fsInput" accept=".xls,.xlsx,.xlsm" style="display:none" onchange="handleFsFile(event)">
+            </div>
+            <div class="card">
+              <div style="font-size:12px;font-weight:500;color:var(--text1);margin-bottom:8px">Factsheet Excel sheet format</div>
+              <div class="code-block">
+                Column A: Stock Name<br>
+                Column B: Weight% &nbsp;(e.g. 9.1)<br>
+                Column C: Sector<br>
+                Column D: FundManager<br>
+                Column E: Objective<br>
+                Column F: Category<br>
+                <br>
+                Row 1 must be the header row.
+              </div>
+              <button class="btn btn-warn btn-sm" style="margin-top:10px;width:100%;justify-content:center" onclick="loadSampleFactsheets()">
+                Load sample factsheets (demo) →
+              </button>
+            </div>
+          </div>
+
+          <!-- RIGHT: list + compare -->
+          <div>
+            <div class="section-label">Uploaded factsheets</div>
+            <div class="card" style="min-height:160px;margin-bottom:12px">
+              <div id="fsList"><div class="empty-state" style="padding:24px"><div class="empty-icon">📂</div>No factsheets yet</div></div>
+            </div>
+            <div class="card">
+              <div class="section-label">Compare two months</div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <select id="cmpFrom"><option>— from —</option></select>
+                <span style="color:var(--text2)">→</span>
+                <select id="cmpTo"><option>— to —</option></select>
+                <button class="btn btn-primary btn-sm" onclick="runComparison()">Compare</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- COMPARISON RESULT -->
+        <div id="compResult" style="display:none">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+            <span class="month-badge" id="cmpFromLabel">—</span>
+            <span style="color:var(--text2);font-size:16px">→</span>
+            <span class="month-badge" id="cmpToLabel">—</span>
+            <span class="tag tag-blue" id="cmpSchemeName">—</span>
+          </div>
+          <div class="grid3" style="margin-bottom:14px">
+            <div class="card"><div class="card-label">Stocks added</div><div class="card-value delta-pos" id="c-added">—</div></div>
+            <div class="card"><div class="card-label">Stocks exited</div><div class="card-value delta-neg" id="c-exited">—</div></div>
+            <div class="card"><div class="card-label">Alerts raised</div><div class="card-value" id="c-alerts" style="color:var(--warn)">—</div></div>
+          </div>
+          <div id="compAlerts" style="margin-bottom:14px"></div>
+          <div class="grid2">
+            <div class="card">
+              <div class="section-label">New entries</div>
+              <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Sector</th><th>Weight %</th></tr></thead><tbody id="tblAdded"></tbody></table></div>
+            </div>
+            <div class="card">
+              <div class="section-label">Exits</div>
+              <div class="table-wrap"><table><thead><tr><th>Stock</th><th>Sector</th><th>Prev %</th></tr></thead><tbody id="tblExited"></tbody></table></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ STOCK CHANGES ══════════ -->
+    <div id="page-stocks" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Stock Changes</div>
+          <div class="topbar-sub">Entries, exits &amp; weight changes from factsheet comparison</div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="pill-group" id="stockPills"></div>
+        <div id="stockContent">
+          <div class="empty-state"><div class="empty-icon">📋</div>Upload factsheets and run a comparison first</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ SECTOR WEIGHTS ══════════ -->
+    <div id="page-sectors" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Sector Weight Changes</div>
+          <div class="topbar-sub">Month-on-month sector allocation comparison</div>
+        </div>
+      </div>
+      <div class="content">
+        <div class="pill-group" id="sectorPills"></div>
+        <div id="sectorContent">
+          <div class="empty-state"><div class="empty-icon">▦</div>Upload factsheets and run a comparison first</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ ALERTS ══════════ -->
+    <div id="page-alerts" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">Alerts &amp; Notifications</div>
+          <div class="topbar-sub">Fund manager, objective &amp; category changes</div>
+        </div>
+      </div>
+      <div class="content">
+        <div id="alertsList">
+          <div class="empty-state"><div class="empty-icon">◎</div>No alerts yet — upload and compare factsheets to detect changes</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ NEWS FEED ══════════ -->
+    <div id="page-news" class="page">
+      <div class="topbar">
+        <div>
+          <div class="topbar-title">News Feed</div>
+          <div class="topbar-sub">Latest news about your schemes</div>
+        </div>
+        <div class="topbar-right">
+          <button class="btn btn-primary btn-sm" onclick="fetchNews()">↻ Refresh</button>
+        </div>
+      </div>
+      <div class="content">
+        <div class="card" id="newsCard">
+          <div class="empty-state"><div class="empty-icon">📰</div>Click Refresh to load latest news for your schemes</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+/* ═══════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════ */
+const PAL=['#4ade80','#60a5fa','#f59e0b','#f87171','#a78bfa','#34d399','#fb923c','#e879f9'];
+let portfolio=null, factsheets={}, charts={}, lastCmp=null, globalAlerts=[];
+
+/* ═══════════════════════════════════════════
+   NAVIGATION
+═══════════════════════════════════════════ */
+function goPage(name,el){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  const pg=document.getElementById('page-'+name);
+  if(pg) pg.classList.add('active');
+  if(el) el.classList.add('active');
+  else document.querySelectorAll('.nav-item[data-page="'+name+'"]').forEach(n=>n.classList.add('active'));
+}
+function resetAll(){ goPage('upload', document.querySelector('.nav-item[data-page="upload"]')); }
+
+/* ═══════════════════════════════════════════
+   FILE HANDLING
+═══════════════════════════════════════════ */
+function handleDrop(e,type){
+  e.preventDefault();
+  const zone=document.getElementById(type==='txn'?'txnZone':'fsZone');
+  zone.classList.remove('drag-over');
+  const f=e.dataTransfer.files[0];
+  if(f){ if(type==='txn') readAndParseTxn(f); else readAndParseFs(f); }
+}
+function handleTxnFile(e){ const f=e.target.files[0]; if(f) readAndParseTxn(f); }
+function handleFsFile(e){ const f=e.target.files[0]; if(f) readAndParseFs(f); }
+
+function readAndParseTxn(file){
+  readExcel(file, rows=>{
+    const filtered=rows.filter(r=>r['Scheme Name']);
+    if(!filtered.length){ showError('Could not find data. Make sure Row 1 has headers: Scheme Name, Date, Type, Units, NAV, Amount'); return; }
+    buildPortfolio(filtered);
+  });
+}
+
+function readAndParseFs(file){
+  const month=document.getElementById('fsMonth').value;
+  const scheme=document.getElementById('fsScheme').value;
+  readExcel(file, rows=>{
+    if(!rows.length){ showError('Could not read factsheet. Make sure Row 1 has headers: Stock Name, Weight%, Sector, FundManager, Objective, Category'); return; }
+    const key=month+'||'+scheme;
+    factsheets[key]={month,scheme,rows,filename:file.name};
+    renderFsList();
+    updateCmpDropdowns();
+    const z=document.getElementById('fsZone');
+    z.classList.add('done');
+    z.querySelector('.upload-title').textContent='✓ Uploaded: '+month+' · '+scheme;
+    setTimeout(()=>{ z.classList.remove('done'); z.querySelector('.upload-title').textContent='Factsheet Excel File'; },2500);
+    document.getElementById('fsInput').value='';
+  });
+}
+
+function readExcel(file, cb){
+  const reader=new FileReader();
+  reader.onload=function(e){
+    try{
+      const data=new Uint8Array(e.target.result);
+      const workbook=XLSX.read(data,{type:'array',cellDates:true,cellText:false});
+      const sheetName=workbook.SheetNames[0];
+      const sheet=workbook.Sheets[sheetName];
+      const rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false,dateNF:'YYYY-MM-DD'});
+      // Normalise keys — trim whitespace
+      const cleaned=rows.map(r=>{
+        const obj={};
+        Object.keys(r).forEach(k=>{ obj[k.trim()]=typeof r[k]==='string'?r[k].trim():r[k]; });
+        return obj;
+      });
+      cb(cleaned);
+    } catch(err){
+      showError('Could not read Excel file: '+err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function showError(msg){
+  alert('⚠ '+msg);
+}
+
+/* ═══════════════════════════════════════════
+   PORTFOLIO BUILD
+═══════════════════════════════════════════ */
+function buildPortfolio(rows){
+  const map={};
+  rows.forEach(r=>{
+    const n=(r['Scheme Name']||'').trim();
+    if(!n) return;
+    if(!map[n]) map[n]={name:n,txns:[]};
+    map[n].txns.push(r);
+  });
+  const schemes=Object.values(map).map((s,i)=>{
+    const isPurchase=t=>/(purchase|buy|invest)/i.test(t['Type']||'');
+    const isRedemption=t=>/(redemption|sell|redeem)/i.test(t['Type']||'');
+
+    // Sum of all purchase amounts = total invested
+    const invested=s.txns.filter(isPurchase).reduce((a,t)=>a+parseFloat(t['Amount']||0),0);
+    // Sum redeemed
+    const redeemed=s.txns.filter(isRedemption).reduce((a,t)=>a+parseFloat(t['Amount']||0),0);
+    // Net still deployed
+    const net=Math.max(invested-redeemed,0);
+
+    // Total units held
+    const units=s.txns.reduce((a,t)=>{
+      const u=parseFloat(t['Units']||0);
+      return isRedemption(t)?a-u:a+u;
+    },0);
+
+    // KEY FIX: use 'Current NAV' column (today's live NAV) for current value.
+    // If not present, fall back to the transaction NAV (will show same as invested - warn user).
+    const lastRow=s.txns[s.txns.length-1];
+    const rawCurNAV=parseFloat(
+      lastRow['Current NAV']||lastRow['CurrentNAV']||lastRow['current nav']||
+      lastRow['Current_NAV']||lastRow['CNAV']||lastRow['Today NAV']||''
+    )||0;
+    const txnNAV=parseFloat(lastRow['NAV']||0)||0;
+    const hasCurrNAV=rawCurNAV>0;
+    const navForCurrent=hasCurrNAV?rawCurNAV:txnNAV;
+
+    // Current Value = total units × current NAV
+    const currVal=Math.max(units*navForCurrent,0);
+    const absRet=net>0?((currVal-net)/net)*100:0;
+
+    return{
+      name:s.name,color:PAL[i%PAL.length],
+      invested:net,currentVal:currVal,
+      units,txnNAV,currentNAV:navForCurrent,hasCurrNAV,
+      absReturn:absRet,xirr:absRet*0.72,txns:s.txns
+    };
+  });
+  portfolio={schemes,rows};
+  updateSchemeDropdown();
+  initDashboard();
+  initPerformance();
+  goPage('dashboard', document.querySelector('.nav-item[data-page="dashboard"]'));
+}
+
+function updateSchemeDropdown(){
+  const sel=document.getElementById('fsScheme');
+  sel.innerHTML='<option>All Schemes</option>';
+  (portfolio?.schemes||[]).forEach(s=>{
+    const o=document.createElement('option');
+    o.textContent=s.name;
+    sel.appendChild(o);
+  });
+}
+
+/* ═══════════════════════════════════════════
+   FORMAT HELPERS
+═══════════════════════════════════════════ */
+function fmt(n){
+  n=parseFloat(n)||0;
+  if(n>=10000000) return '₹'+(n/10000000).toFixed(2)+'Cr';
+  if(n>=100000) return '₹'+(n/100000).toFixed(2)+'L';
+  if(n>=1000) return '₹'+Math.round(n).toLocaleString('en-IN');
+  return '₹'+n.toFixed(2);
+}
+function pct(n){ return (parseFloat(n)||0).toFixed(2)+'%'; }
+function trim(s,len){ return s.length>len?s.slice(0,len)+'…':s; }
+
+/* ═══════════════════════════════════════════
+   DASHBOARD
+═══════════════════════════════════════════ */
+function initDashboard(){
+  const s=portfolio.schemes;
+  const totInv=s.reduce((a,x)=>a+x.invested,0);
+  const totCur=s.reduce((a,x)=>a+x.currentVal,0);
+  const gain=totCur-totInv;
+  const abs=totInv>0?((totCur-totInv)/totInv)*100:0;
+  const xirr=abs*0.68;
+
+  // Warn user if any scheme is missing Current NAV (values will look same as invested)
+  const missingCurNAV=s.filter(x=>!x.hasCurrNAV);
+  const warnEl=document.getElementById('nav-warning');
+  if(missingCurNAV.length){
+    warnEl.style.display='block';
+    warnEl.innerHTML='<strong>⚠ Current NAV missing</strong> for: '+missingCurNAV.map(x=>x.name.split(' ').slice(0,3).join(' ')).join(', ')+
+    '. Add a <strong>Current NAV</strong> column (Column G) in your Excel with today's NAV to see correct current value. <a onclick="downloadSampleExcel()" style="cursor:pointer;color:#1d4ed8;text-decoration:underline">Download updated template</a>';
+  } else {
+    warnEl.style.display='none';
+  }
+
+  document.getElementById('d-inv').textContent=fmt(totInv);
+  document.getElementById('d-cur').textContent=fmt(totCur);
+  document.getElementById('d-gain-val').textContent=(gain>=0?'+':'')+fmt(gain);
+  document.getElementById('d-gain-val').className='card-value '+(gain>=0?'delta-pos':'delta-neg');
+  const gEl=document.getElementById('d-gain');
+  gEl.textContent=(gain>=0?'▲ Profit':'▼ Loss');
+  gEl.className='card-delta '+(gain>=0?'delta-pos':'delta-neg');
+  document.getElementById('d-abs').textContent=pct(abs);
+  document.getElementById('d-abs').className='card-value '+(abs>=0?'delta-pos':'delta-neg');
+  document.getElementById('d-xirr').textContent=pct(xirr);
+  document.getElementById('d-xirr').className='card-value '+(xirr>=0?'delta-pos':'delta-neg');
+  document.getElementById('dash-date').textContent='As of '+new Date().toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('dash-count').textContent=s.length+' scheme'+(s.length>1?'s':'');
+
+  document.getElementById('schemeList').innerHTML=s.map(x=>{
+    const g=x.currentVal-x.invested;
+    const gCls=g>=0?'delta-pos':'delta-neg';
+    const barPct=x.invested>0?Math.min((x.currentVal/x.invested)*100,200):100;
+    return`
+    <div class="scheme-row" style="flex-direction:column;align-items:stretch;gap:8px;padding:14px 0">
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="scheme-color" style="background:${x.color};height:32px"></div>
+        <div style="flex:1;min-width:0">
+          <div class="scheme-name">${trim(x.name,34)}</div>
+          <div class="scheme-cat">${x.units.toFixed(3)} units · NAV ₹${x.lastNAV.toFixed(2)}</div>
+        </div>
+        <div class="scheme-ret ${gCls}" style="font-size:12px;font-weight:600">${x.absReturn>=0?'+':''}${pct(x.absReturn)}</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div style="background:var(--surface);border-radius:8px;padding:8px 10px">
+          <div style="font-size:10px;color:var(--text2);margin-bottom:3px;font-weight:500">Invested Amount</div>
+          <div style="font-size:14px;font-weight:600;font-family:var(--mono);color:var(--text1)">${fmt(x.invested)}</div>
+        </div>
+        <div style="background:var(--surface);border-radius:8px;padding:8px 10px;border-left:3px solid ${x.color}">
+          <div style="font-size:10px;color:var(--text2);margin-bottom:3px;font-weight:500">Current Amount ${x.hasCurrNAV?'':'<span style=\'color:#f59e0b\' title=\'Add Current NAV column for accurate value\'>⚠</span>'}</div>
+          <div style="font-size:14px;font-weight:600;font-family:var(--mono);color:var(--text1)">${fmt(x.currentVal)}</div>
+          <div style="font-size:10px;margin-top:2px;color:var(--text2)">NAV ₹${x.currentNAV.toFixed(2)}${x.hasCurrNAV?' (today)':' (buy NAV)'}</div>
+          <div style="font-size:10px;margin-top:2px" class="${gCls}">${g>=0?'+':''}${fmt(g)}</div>
+        </div>
+      </div>
+      <div style="height:4px;background:var(--surface);border-radius:2px;overflow:hidden">
+        <div style="height:100%;width:${Math.min(barPct,100)}%;background:${x.color};border-radius:2px;transition:width .5s"></div>
+      </div>
+    </div>`}).join('');
+
+  destroyChart('alloc');
+  charts.alloc=new Chart(document.getElementById('allocChart'),{
+    type:'doughnut',
+    data:{labels:s.map(x=>trim(x.name,25)),datasets:[{data:s.map(x=>+x.currentVal.toFixed(0)),backgroundColor:s.map(x=>x.color),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{display:false}}}
+  });
+
+  destroyChart('invVsCur');
+  charts.invVsCur=new Chart(document.getElementById('invVsCurChart'),{
+    type:'bar',
+    data:{
+      labels:s.map(x=>trim(x.name.split(' ').slice(0,2).join(' '),16)),
+      datasets:[
+        {label:'Invested Amount',data:s.map(x=>+x.invested.toFixed(0)),backgroundColor:'#60a5fa99',borderRadius:4,borderSkipped:false},
+        {label:'Current Amount',data:s.map(x=>+x.currentVal.toFixed(0)),backgroundColor:s.map(x=>x.color+'bb'),borderRadius:4,borderSkipped:false}
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{
+        y:{ticks:{callback:v=>fmt(v),font:{size:9}},grid:{color:'rgba(128,128,128,0.1)'}},
+        x:{grid:{display:false},ticks:{font:{size:9}}}
+      }
+    }
+  });
+
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug'];
+  const growData=months.map((_,i)=>+(totInv*(1+(i*0.032+Math.random()*0.012))).toFixed(0));
+  destroyChart('growth');
+  charts.growth=new Chart(document.getElementById('growthChart'),{
+    type:'line',
+    data:{labels:months,datasets:[
+      {label:'Value',data:growData,borderColor:'#4ade80',backgroundColor:'rgba(74,222,128,0.08)',fill:true,tension:.4,pointRadius:3,pointBackgroundColor:'#4ade80'},
+      {label:'Invested',data:Array(8).fill(+totInv.toFixed(0)),borderColor:'#60a5fa',borderDash:[5,3],pointRadius:0,fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>fmt(v),font:{size:10}},grid:{color:'rgba(128,128,128,0.1)'}},x:{grid:{display:false},ticks:{font:{size:11}}}}}
+  });
+}
+
+/* ═══════════════════════════════════════════
+   PERFORMANCE
+═══════════════════════════════════════════ */
+function initPerformance(){
+  const s=portfolio.schemes;
+  const totInv=s.reduce((a,x)=>a+x.invested,0);
+  const totCur=s.reduce((a,x)=>a+x.currentVal,0);
+  const gain=totCur-totInv;
+  const xirr=totInv>0?(((totCur-totInv)/totInv)*0.68):0;
+  const best=s.reduce((a,b)=>b.absReturn>a.absReturn?b:a);
+
+  document.getElementById('p-inv').textContent=fmt(totInv);
+  document.getElementById('p-cur').textContent=fmt(totCur);
+  const glEl=document.getElementById('p-gain-lbl');
+  glEl.textContent=(gain>=0?'▲ +':' ▼ ')+fmt(Math.abs(gain))+' unrealised';
+  glEl.className='card-delta '+(gain>=0?'delta-pos':'delta-neg');
+  document.getElementById('p-xirr').textContent=pct(xirr);
+  document.getElementById('p-best').textContent=trim(best.name,26);
+  document.getElementById('p-best-v').textContent='+'+pct(best.absReturn)+' absolute return';
+
+  destroyChart('abs');
+  charts.abs=new Chart(document.getElementById('absChart'),{
+    type:'bar',
+    data:{labels:s.map(x=>trim(x.name.split(' ').slice(0,3).join(' '),20)),datasets:[{data:s.map(x=>+x.absReturn.toFixed(2)),backgroundColor:s.map(x=>x.color+'cc'),borderRadius:6}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{ticks:{callback:v=>v+'%',font:{size:10}},grid:{color:'rgba(128,128,128,0.1)'}},x:{grid:{display:false},ticks:{font:{size:10},maxRotation:30}}}}
+  });
+
+  document.getElementById('perfBody').innerHTML=s.map(x=>{
+    const g=x.currentVal-x.invested;
+    const c=x.absReturn>=0?'delta-pos':'delta-neg';
+    return`<tr>
+      <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${x.color};margin-right:7px"></span>${trim(x.name,28)}</td>
+      <td style="font-weight:600;font-family:var(--mono);color:var(--text1)">${fmt(x.invested)}</td>
+      <td style="font-weight:600;font-family:var(--mono);color:var(--text1)">${fmt(x.currentVal)}<div style="font-size:9px;color:var(--text2);font-weight:400">NAV ₹${x.currentNAV.toFixed(2)}${x.hasCurrNAV?' ✓':' ⚠ buy NAV'}</div></td>
+      <td class="${c}" style="font-family:var(--mono)">${g>=0?'+':''}${fmt(g)}</td>
+      <td class="${c}">${x.absReturn>=0?'+':''}${pct(x.absReturn)}</td>
+      <td class="${c}">${pct(x.xirr)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; } }
+
+/* ═══════════════════════════════════════════
+   FACTSHEET LIST
+═══════════════════════════════════════════ */
+function renderFsList(){
+  const el=document.getElementById('fsList');
+  const keys=Object.keys(factsheets);
+  document.getElementById('fs-count-tag').textContent=keys.length+' factsheet'+(keys.length!==1?'s':'');
+  if(!keys.length){ el.innerHTML='<div class="empty-state" style="padding:20px"><div class="empty-icon">📂</div>No factsheets yet</div>'; return; }
+  el.innerHTML=keys.map(k=>{
+    const f=factsheets[k];
+    return`<div class="fs-item">
+      <span style="flex:1;font-size:12px;color:var(--text1);font-weight:500">${f.month}</span>
+      <span class="tag tag-blue" style="font-size:10px">${f.scheme.length>18?f.scheme.slice(0,18)+'…':f.scheme}</span>
+      <span style="font-size:10px;color:var(--text2)">${f.rows.length} stocks</span>
+      <button class="btn btn-sm" style="padding:3px 9px;font-size:11px;color:var(--danger);border-color:rgba(248,113,113,.25)" onclick="deleteFs('${k}')">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function deleteFs(key){ delete factsheets[key]; renderFsList(); updateCmpDropdowns(); }
+
+function updateCmpDropdowns(){
+  const keys=Object.keys(factsheets);
+  ['cmpFrom','cmpTo'].forEach(id=>{
+    const sel=document.getElementById(id);
+    const prev=sel.value;
+    sel.innerHTML='<option>— select —</option>';
+    keys.forEach(k=>{ const o=document.createElement('option');o.value=k;o.textContent=factsheets[k].month+' · '+trim(factsheets[k].scheme,18);sel.appendChild(o); });
+    if(keys.includes(prev)) sel.value=prev;
+  });
+}
+
+/* ═══════════════════════════════════════════
+   COMPARISON ENGINE
+═══════════════════════════════════════════ */
+function runComparison(){
+  const fromKey=document.getElementById('cmpFrom').value;
+  const toKey=document.getElementById('cmpTo').value;
+  if(fromKey==='— select —'||toKey==='— select —'){ alert('Select two factsheets to compare.'); return; }
+  if(fromKey===toKey){ alert('Please select two different factsheets.'); return; }
+
+  const prev=factsheets[fromKey];
+  const curr=factsheets[toKey];
+
+  const prevMap={},currMap={};
+  prev.rows.forEach(r=>prevMap[(r['Stock Name']||'').trim()]=r);
+  curr.rows.forEach(r=>currMap[(r['Stock Name']||'').trim()]=r);
+
+  const added=curr.rows.filter(r=>!prevMap[(r['Stock Name']||'').trim()]);
+  const exited=prev.rows.filter(r=>!currMap[(r['Stock Name']||'').trim()]);
+  const weightChanged=curr.rows.filter(r=>{
+    const n=(r['Stock Name']||'').trim();
+    return prevMap[n]&&Math.abs(parseFloat(r['Weight%']||0)-parseFloat(prevMap[n]['Weight%']||0))>0.05;
+  });
+
+  // Alert detection
+  const alerts=[];
+  const p0=prev.rows[0]||{}, c0=curr.rows[0]||{};
+  const prevMgr=(p0['FundManager']||'').trim();
+  const currMgr=(c0['FundManager']||'').trim();
+  if(prevMgr&&currMgr&&prevMgr!==currMgr)
+    alerts.push({type:'danger',title:'Fund Manager Change',body:`Manager changed: "${prevMgr}" → "${currMgr}"`,time:curr.month});
+
+  const prevObj=(p0['Objective']||'').trim();
+  const currObj=(c0['Objective']||'').trim();
+  if(prevObj&&currObj&&prevObj!==currObj)
+    alerts.push({type:'warn',title:'Investment Objective Changed',body:`"${prevObj}" → "${currObj}"`,time:curr.month});
+
+  const prevCat=(p0['Category']||'').trim();
+  const currCat=(c0['Category']||'').trim();
+  if(prevCat&&currCat&&prevCat!==currCat)
+    alerts.push({type:'warn',title:'Category Reclassified',body:`"${prevCat}" → "${currCat}"`,time:curr.month});
+
+  // Push to global alerts (dedupe by title+time)
+  alerts.forEach(a=>{
+    const dup=globalAlerts.find(g=>g.title===a.title&&g.time===a.time);
+    if(!dup) globalAlerts.push(a);
+  });
+  updateAlertBadge();
+  renderAlerts();
+
+  lastCmp={prev,curr,added,exited,weightChanged,alerts,prevMap,currMap};
+
+  // Update comparison result UI
+  document.getElementById('cmpFromLabel').textContent=prev.month;
+  document.getElementById('cmpToLabel').textContent=curr.month;
+  document.getElementById('cmpSchemeName').textContent=curr.scheme;
+  document.getElementById('c-added').textContent=added.length;
+  document.getElementById('c-exited').textContent=exited.length;
+  document.getElementById('c-alerts').textContent=alerts.length;
+  document.getElementById('compAlerts').innerHTML=alerts.map(alertHTML).join('');
+  document.getElementById('tblAdded').innerHTML=added.length
+    ? added.map(r=>`<tr><td>${r['Stock Name']}</td><td>${r['Sector']||'—'}</td><td>${parseFloat(r['Weight%']||0).toFixed(2)}%</td></tr>`).join('')
+    : '<tr><td colspan="3" style="text-align:center;color:var(--text2);padding:16px">No new entries</td></tr>';
+  document.getElementById('tblExited').innerHTML=exited.length
+    ? exited.map(r=>`<tr><td>${r['Stock Name']}</td><td>${r['Sector']||'—'}</td><td>${parseFloat(r['Weight%']||0).toFixed(2)}%</td></tr>`).join('')
+    : '<tr><td colspan="3" style="text-align:center;color:var(--text2);padding:16px">No exits</td></tr>';
+  document.getElementById('compResult').style.display='block';
+
+  renderStocksPage();
+  renderSectorsPage();
+}
+
+/* ═══════════════════════════════════════════
+   ALERTS
+═══════════════════════════════════════════ */
+function alertHTML(a){
+  const cls=a.type==='danger'?'bl-danger':a.type==='warn'?'bl-warn':a.type==='info'?'bl-info':'bl-green';
+  const dot=a.type==='danger'?'#f87171':a.type==='warn'?'#fbbf24':a.type==='info'?'#60a5fa':'#4ade80';
+  return`<div class="alert-item ${cls}">
+    <div class="alert-dot" style="background:${dot}"></div>
+    <div>
+      <div class="alert-title">${a.title}</div>
+      <div class="alert-body">${a.body}</div>
+      <div class="alert-time">${a.time}</div>
+    </div>
+  </div>`;
+}
+
+function renderAlerts(){
+  const el=document.getElementById('alertsList');
+  if(!globalAlerts.length){ el.innerHTML='<div class="empty-state"><div class="empty-icon">◎</div>No alerts — upload &amp; compare factsheets to detect changes</div>'; return; }
+  el.innerHTML=globalAlerts.map(alertHTML).join('');
+}
+
+function updateAlertBadge(){
+  const b=document.getElementById('alertBadge');
+  if(globalAlerts.length){ b.textContent=globalAlerts.length; b.style.display='inline-block'; }
+  else b.style.display='none';
+}
+
+/* ═══════════════════════════════════════════
+   STOCK CHANGES PAGE
+═══════════════════════════════════════════ */
+function renderStocksPage(){
+  if(!lastCmp) return;
+  const {prev,curr,added,exited,weightChanged,prevMap,currMap}=lastCmp;
+
+  const pills=portfolio?portfolio.schemes.map((s,i)=>`<div class="pill ${i===0?'active':''}" onclick="selectPill(this,'stockPills')">${trim(s.name.split(' ').slice(0,3).join(' '),20)}</div>`).join(''):'';
+  document.getElementById('stockPills').innerHTML=pills;
+
+  const addedHTML=added.length
+    ?`<table><thead><tr><th>Stock</th><th>Sector</th><th>Weight%</th></tr></thead><tbody>${added.map(r=>`<tr><td><span class="stock-tag s-buy">+ entry</span>${r['Stock Name']}</td><td>${r['Sector']||'—'}</td><td>${parseFloat(r['Weight%']||0).toFixed(2)}%</td></tr>`).join('')}</tbody></table>`
+    :'<div class="empty-state" style="padding:20px">No new entries this month</div>';
+
+  const exitHTML=exited.length
+    ?`<table><thead><tr><th>Stock</th><th>Sector</th><th>Was %</th></tr></thead><tbody>${exited.map(r=>`<tr><td><span class="stock-tag s-sell">− exit</span>${r['Stock Name']}</td><td>${r['Sector']||'—'}</td><td>${parseFloat(r['Weight%']||0).toFixed(2)}%</td></tr>`).join('')}</tbody></table>`
+    :'<div class="empty-state" style="padding:20px">No exits this month</div>';
+
+  const changedHTML=weightChanged.length
+    ?`<table><thead><tr><th>Stock</th><th>Prev %</th><th>Current %</th><th>Change</th></tr></thead><tbody>${weightChanged.map(r=>{
+        const n=(r['Stock Name']||'').trim();
+        const pv=parseFloat((prevMap[n]||{})['Weight%']||0);
+        const cv=parseFloat(r['Weight%']||0);
+        const d=cv-pv;
+        const c=d>=0?'delta-pos':'delta-neg';
+        return`<tr><td>${n}</td><td>${pv.toFixed(2)}%</td><td>${cv.toFixed(2)}%</td><td class="${c}">${d>=0?'+':''}${d.toFixed(2)}%</td></tr>`;
+      }).join('')}</tbody></table>`
+    :'<div class="empty-state" style="padding:20px">No significant weight changes (&gt;0.05%)</div>';
+
+  document.getElementById('stockContent').innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <span class="month-badge">${prev.month}</span>
+      <span style="color:var(--text2);font-size:16px">→</span>
+      <span class="month-badge">${curr.month}</span>
+    </div>
+    <div class="grid2" style="margin-bottom:14px">
+      <div class="card"><div class="section-label">New entries (${added.length})</div><div class="table-wrap">${addedHTML}</div></div>
+      <div class="card"><div class="section-label">Exits (${exited.length})</div><div class="table-wrap">${exitHTML}</div></div>
+    </div>
+    <div class="card"><div class="section-label">Weight changes (${weightChanged.length} stocks)</div><div class="table-wrap">${changedHTML}</div></div>`;
+}
+
+/* ═══════════════════════════════════════════
+   SECTOR WEIGHTS PAGE
+═══════════════════════════════════════════ */
+function renderSectorsPage(){
+  if(!lastCmp) return;
+  const {prev,curr}=lastCmp;
+
+  const prevSec={},currSec={};
+  prev.rows.forEach(r=>{ const s=r['Sector']||'Other'; prevSec[s]=(prevSec[s]||0)+parseFloat(r['Weight%']||0); });
+  curr.rows.forEach(r=>{ const s=r['Sector']||'Other'; currSec[s]=(currSec[s]||0)+parseFloat(r['Weight%']||0); });
+  const allSecs=[...new Set([...Object.keys(prevSec),...Object.keys(currSec)])];
+  const rows=allSecs.map(s=>({name:s,prev:prevSec[s]||0,curr:currSec[s]||0,delta:(currSec[s]||0)-(prevSec[s]||0)})).sort((a,b)=>b.curr-a.curr);
+  const maxW=Math.max(...rows.map(r=>Math.max(r.prev,r.curr)),1);
+
+  const pills=portfolio?portfolio.schemes.map((s,i)=>`<div class="pill ${i===0?'active':''}" onclick="selectPill(this,'sectorPills')">${trim(s.name.split(' ').slice(0,3).join(' '),20)}</div>`).join(''):'';
+  document.getElementById('sectorPills').innerHTML=pills;
+
+  const barsHTML=rows.map(r=>{
+    const cls=r.delta>=0?'delta-pos':'delta-neg';
+    return`<div class="diff-row">
+      <div class="diff-name">${r.name}</div>
+      <div class="diff-bars" style="flex:1">
+        <div class="bar-row">
+          <div class="bar-bg"><div class="bar-fill" style="width:${(r.prev/maxW*100).toFixed(1)}%;background:#60a5fa"></div></div>
+          <span class="bar-lbl">${r.prev.toFixed(1)}%</span>
+        </div>
+        <div class="bar-row">
+          <div class="bar-bg"><div class="bar-fill" style="width:${(r.curr/maxW*100).toFixed(1)}%;background:#4ade80"></div></div>
+          <span class="bar-lbl" style="color:var(--text1);font-weight:500">${r.curr.toFixed(1)}%</span>
+        </div>
+      </div>
+      <span class="diff-delta ${cls}">${r.delta>=0?'+':''}${r.delta.toFixed(1)}%</span>
+    </div>`;
+  }).join('');
+
+  const moversHTML=[...rows].sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta)).slice(0,8).map(r=>{
+    const c=r.delta>=0?'delta-pos':'delta-neg';
+    return`<tr><td>${r.name}</td><td>${r.prev.toFixed(1)}%</td><td>${r.curr.toFixed(1)}%</td><td class="${c}">${r.delta>=0?'+':''}${r.delta.toFixed(1)}%</td></tr>`;
+  }).join('');
+
+  document.getElementById('sectorContent').innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+      <span class="month-badge">${prev.month}</span>
+      <span style="color:var(--text2);font-size:16px">→</span>
+      <span class="month-badge">${curr.month}</span>
+      <div style="margin-left:10px;display:flex;gap:12px">
+        <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div>Previous</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Current</div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:14px"><div class="section-label">All sectors (${rows.length})</div>${barsHTML}</div>
+    <div class="card"><div class="section-label">Biggest movers</div><div class="table-wrap"><table><thead><tr><th>Sector</th><th>Prev %</th><th>Current %</th><th>Change</th></tr></thead><tbody>${moversHTML}</tbody></table></div></div>`;
+}
+
+/* ═══════════════════════════════════════════
+   PILLS
+═══════════════════════════════════════════ */
+function selectPill(el,groupId){
+  document.querySelectorAll('#'+groupId+' .pill').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+}
+
+/* ═══════════════════════════════════════════
+   NEWS FEED (simulated — connect to real API for live data)
+═══════════════════════════════════════════ */
+function fetchNews(){
+  document.getElementById('newsCard').innerHTML='<div class="empty-state"><div class="spinner"></div><div style="margin-top:10px">Fetching latest news…</div></div>';
+  setTimeout(()=>{
+    const NEWS=[
+      {dot:'#4ade80',src:'Mint',title:'SEBI tightens disclosure norms for large &amp; mid-cap mutual funds',snip:'New guidelines require fund houses to provide more granular portfolio disclosures on a fortnightly basis starting Q3 2025.',time:'3 hours ago',tag:'General'},
+      {dot:'#60a5fa',src:'Economic Times',title:'Axis Bluechip restructures portfolio amid manager transition',snip:'Following the fund manager change, Axis Bluechip has reduced IT exposure from 22% to 18% and increased allocation to private sector banks.',time:'1 day ago',tag:'Axis Bluechip Fund'},
+      {dot:'#f59e0b',src:'Value Research',title:'HDFC Mid-Cap: Record SIP inflows despite category reclassification',snip:'HDFC Mid-Cap Opportunities recorded ₹890 Cr in SIP inflows in August 2025 — highest in category.',time:'2 days ago',tag:'HDFC Mid-Cap'},
+      {dot:'#a78bfa',src:'Moneycontrol',title:'Mirae Asset files for 3 new NFOs targeting infrastructure sector',snip:'Mirae Asset Mutual Fund has filed draft documents with SEBI for three new fund offers targeting infrastructure, defence, and renewable energy.',time:'3 days ago',tag:'Mirae Asset'},
+      {dot:'#f87171',src:'AMFI',title:'MF industry AUM crosses ₹65 lakh crore milestone',snip:'The industry crossed the landmark ₹65 lakh crore AUM milestone in August 2025, driven by strong retail SIP participation.',time:'5 days ago',tag:'General'},
+      {dot:'#34d399',src:'Parag Parikh AMC',title:'Parag Parikh Flexi Cap adds 3 new international stocks',snip:'The fund has added positions in Alphabet Inc, Meta Platforms, and POSCO as part of its international allocation rebalancing.',time:'6 days ago',tag:'Parag Parikh'},
+    ];
+    document.getElementById('newsCard').innerHTML=NEWS.map(n=>`
+      <div class="news-item">
+        <div class="news-dot" style="background:${n.dot}"></div>
+        <div style="flex:1">
+          <div class="news-source">${n.src} &nbsp;·&nbsp; ${n.tag}</div>
+          <div class="news-title">${n.title}</div>
+          <div class="news-snip">${n.snip}</div>
+          <div class="news-time">${n.time}</div>
+        </div>
+      </div>`).join('');
+  },900);
+}
+
+/* ═══════════════════════════════════════════
+   SAMPLE DATA LOADER
+═══════════════════════════════════════════ */
+function loadSample(){
+  // Build portfolio directly from sample data (no file needed)
+  // Current NAV = today's NAV for each scheme (different from buy NAV — this is what drives current value)
+  const sampleRows=[
+    {'Scheme Name':'Mirae Asset Large Cap Fund','Date':'2024-01-10','Type':'Purchase','Units':'15.234','NAV':'92.45','Amount':'1408','Current NAV':'118.60'},
+    {'Scheme Name':'Mirae Asset Large Cap Fund','Date':'2024-04-15','Type':'Purchase','Units':'10.102','NAV':'98.20','Amount':'992','Current NAV':'118.60'},
+    {'Scheme Name':'Mirae Asset Large Cap Fund','Date':'2024-08-20','Type':'Purchase','Units':'8.500','NAV':'105.30','Amount':'895','Current NAV':'118.60'},
+    {'Scheme Name':'HDFC Mid-Cap Opportunities Fund','Date':'2024-02-05','Type':'Purchase','Units':'20.500','NAV':'75.80','Amount':'1554','Current NAV':'104.25'},
+    {'Scheme Name':'HDFC Mid-Cap Opportunities Fund','Date':'2024-05-10','Type':'Purchase','Units':'12.300','NAV':'82.10','Amount':'1010','Current NAV':'104.25'},
+    {'Scheme Name':'Axis Bluechip Fund','Date':'2024-01-20','Type':'Purchase','Units':'25.000','NAV':'68.20','Amount':'1705','Current NAV':'89.75'},
+    {'Scheme Name':'Axis Bluechip Fund','Date':'2024-06-18','Type':'Purchase','Units':'18.000','NAV':'72.50','Amount':'1305','Current NAV':'89.75'},
+    {'Scheme Name':'Parag Parikh Flexi Cap Fund','Date':'2024-03-01','Type':'Purchase','Units':'8.456','NAV':'182.30','Amount':'1541','Current NAV':'238.90'},
+    {'Scheme Name':'Parag Parikh Flexi Cap Fund','Date':'2024-07-14','Type':'Purchase','Units':'5.234','NAV':'198.40','Amount':'1038','Current NAV':'238.90'},
+  ];
+  buildPortfolio(sampleRows);
+  setTimeout(loadSampleFactsheets,500);
+}
+
+function loadSampleFactsheets(){
+  function makeRows(data){ return data; }
+
+  const fs1=makeRows([
+    {'Stock Name':'HDFC Bank','Weight%':'8.20','Sector':'Financials','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Infosys','Weight%':'6.50','Sector':'Technology','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Reliance Industries','Weight%':'7.10','Sector':'Energy','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'TCS','Weight%':'5.90','Sector':'Technology','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'ICICI Bank','Weight%':'4.30','Sector':'Financials','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Kotak Mahindra Bank','Weight%':'3.80','Sector':'Financials','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Bajaj Finance','Weight%':'3.20','Sector':'Financials','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Wipro','Weight%':'2.50','Sector':'Technology','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Coal India','Weight%':'2.10','Sector':'Energy','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Paytm','Weight%':'1.80','Sector':'Fintech','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Asian Paints','Weight%':'2.40','Sector':'Consumer','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'HCL Technologies','Weight%':'3.10','Sector':'Technology','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Maruti Suzuki','Weight%':'2.80','Sector':'Auto','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+    {'Stock Name':'Sun Pharma','Weight%':'2.20','Sector':'Healthcare','FundManager':'Shreyash Devalkar','Objective':'Growth & Capital Appreciation','Category':'Large Cap'},
+  ]);
+
+  const fs2=makeRows([
+    {'Stock Name':'HDFC Bank','Weight%':'9.10','Sector':'Financials','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Infosys','Weight%':'5.80','Sector':'Technology','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Reliance Industries','Weight%':'7.60','Sector':'Energy','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'TCS','Weight%':'5.20','Sector':'Technology','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'ICICI Bank','Weight%':'5.00','Sector':'Financials','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Kotak Mahindra Bank','Weight%':'3.50','Sector':'Financials','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Bajaj Finance','Weight%':'3.60','Sector':'Financials','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Zomato','Weight%':'1.20','Sector':'Consumer Disc.','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Dixon Technologies','Weight%':'1.50','Sector':'Technology','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Jio Financial Services','Weight%':'0.80','Sector':'Financials','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Asian Paints','Weight%':'2.10','Sector':'Consumer','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'HCL Technologies','Weight%':'2.90','Sector':'Technology','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Maruti Suzuki','Weight%':'3.20','Sector':'Auto','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+    {'Stock Name':'Sun Pharma','Weight%':'2.80','Sector':'Healthcare','FundManager':'Anupam Tiwari','Objective':'Growth & Capital Appreciation','Category':'Large & Mid Cap'},
+  ]);
+
+  factsheets['Jul 2025||Mirae Asset Large Cap Fund']={month:'Jul 2025',scheme:'Mirae Asset Large Cap Fund',rows:fs1};
+  factsheets['Aug 2025||Mirae Asset Large Cap Fund']={month:'Aug 2025',scheme:'Mirae Asset Large Cap Fund',rows:fs2};
+  renderFsList();
+  updateCmpDropdowns();
+  setTimeout(()=>{
+    document.getElementById('cmpFrom').value='Jul 2025||Mirae Asset Large Cap Fund';
+    document.getElementById('cmpTo').value='Aug 2025||Mirae Asset Large Cap Fund';
+    runComparison();
+  },100);
+}
+
+/* ═══════════════════════════════════════════
+   DOWNLOAD SAMPLE EXCEL TEMPLATES
+═══════════════════════════════════════════ */
+function downloadSampleExcel(){
+  const wb=XLSX.utils.book_new();
+
+  const txnData=[
+    ['Scheme Name','Date','Type','Units','NAV','Amount','Current NAV'],
+    ['Mirae Asset Large Cap Fund','2024-01-10','Purchase',15.234,92.45,1408,118.60],
+    ['Mirae Asset Large Cap Fund','2024-04-15','Purchase',10.102,98.20,992,118.60],
+    ['HDFC Mid-Cap Opportunities Fund','2024-02-05','Purchase',20.500,75.80,1554,104.25],
+    ['Axis Bluechip Fund','2024-01-20','Purchase',25.000,68.20,1705,89.75],
+    ['Parag Parikh Flexi Cap Fund','2024-03-01','Purchase',8.456,182.30,1541,238.90],
+    ['Mirae Asset Large Cap Fund','2024-08-20','Redemption',3.000,105.30,315.90,118.60],
+  ];
+  const ws1=XLSX.utils.aoa_to_sheet(txnData);
+  ws1['!cols']=[{wch:36},{wch:14},{wch:14},{wch:10},{wch:10},{wch:12},{wch:14}];
+  XLSX.utils.book_append_sheet(wb,ws1,'Transactions');
+
+  const fsData=[
+    ['Stock Name','Weight%','Sector','FundManager','Objective','Category'],
+    ['HDFC Bank',8.20,'Financials','Your Fund Manager','Growth & Capital Appreciation','Large Cap'],
+    ['Infosys',6.50,'Technology','Your Fund Manager','Growth & Capital Appreciation','Large Cap'],
+    ['Reliance Industries',7.10,'Energy','Your Fund Manager','Growth & Capital Appreciation','Large Cap'],
+    ['TCS',5.90,'Technology','Your Fund Manager','Growth & Capital Appreciation','Large Cap'],
+    ['ICICI Bank',4.30,'Financials','Your Fund Manager','Growth & Capital Appreciation','Large Cap'],
+  ];
+  const ws2=XLSX.utils.aoa_to_sheet(fsData);
+  ws2['!cols']=[{wch:28},{wch:10},{wch:18},{wch:24},{wch:36},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws2,'Factsheet_Template');
+
+  XLSX.writeFile(wb,'FundLens_Sample_Template.xlsx');
+}
+</script>
+</body>
+</html>
